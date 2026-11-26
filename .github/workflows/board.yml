@@ -1,0 +1,47 @@
+name: Refresh board
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install "icalendar>=6,<7" "recurring-ical-events>=3,<4"
+      - name: Build schedule from the family calendar
+        env:
+          FAMILY_ICS_URL: ${{ secrets.FAMILY_ICS_URL }}
+          KID_FEEDS: ${{ secrets.KID_FEEDS }}
+          KID_EMAILS: ${{ secrets.KID_EMAILS }}
+          SUGGESTIONS: ${{ secrets.SUGGESTIONS }}
+          FAMILY_GUESTS: ${{ secrets.FAMILY_GUESTS }}
+        run: python build.py --out site/data.json
+      - name: Put the board at its private path
+        env:
+          BOARD_PATH: ${{ secrets.BOARD_PATH }}
+        run: |
+          test -n "$BOARD_PATH"
+          mkdir -p "public/$BOARD_PATH"
+          cp site/index.html site/data.json "public/$BOARD_PATH/"
+          printf 'User-agent: *\nDisallow: /\n' > public/robots.txt
+          echo '<!doctype html><meta name="robots" content="noindex"><title>Nothing here</title>' > public/index.html
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: public
+      - uses: actions/deploy-pages@v4

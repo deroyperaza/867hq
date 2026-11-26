@@ -1,0 +1,24 @@
+# Who's Taking Who — family board
+
+A phone page for the kids and Sassy: each kid's activities for the next week, and who's taking them. English and Spanish (`?lang=es`).
+
+## How it updates
+- Source: the family Google Calendar, which gets every invite Deroy and Jenna share.
+- A GitHub Action (`.github/workflows/board.yml`) reads the calendar's secret iCal address every 30 minutes, runs `build.py`, and publishes to GitHub Pages at a private path (repo secret `BOARD_PATH`; local copy in `.slug`, never committed). Robots are blocked and nothing links to it.
+- The iCal address lives only in the repo secret `FAMILY_ICS_URL`.
+
+## Other sources
+- **Team schedules (Sprocket):** in the Sprocket app, each team's schedule → Calendar → Subscribe → Copy link. Save them in the repo secret `KID_FEEDS`, one `Kid|link` per line. Games that are already on the family calendar show once.
+- **Email:** a daily scan of deroy@hyperakt.com (school, Konstella, soccer, dance, Jenna's notes) writes dates that aren't on the calendar to the secret `SUGGESTIONS`. Parents see them on the board with **Add to calendar** (opens Google Calendar pre-filled, with `FAMILY_GUESTS` invited) or **Not needed**. A suggestion drops off once a matching event is on the calendar.
+
+## Who's looking
+`?me=sassy` (opens in Spanish), `?me=vega`, `?me=deroy`… Kids see their own things; Sassy and parents see the rides they're on plus open rides; parents also see email finds.
+
+## Calendar conventions (the only maintenance)
+- Put the kid's name in the title: "Ballet – Vega", "Naim goalie practice".
+- Say who's taking in brackets: "(Sassy taking Vega)", "(Deroy taking her)". Or a description line `Driver: Megan`.
+- No driver → the board flags it "Who's taking? / ¿Quién lleva?".
+- Activity words also count (ballet, ABT, hip hop, Steps, goalie, piano…); edit `KIDS` in `build.py`.
+
+## Local test
+    python3 build.py --raw sample-raw.json --suggestions suggestions.json --today 2026-11-25

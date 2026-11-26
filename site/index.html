@@ -1,0 +1,342 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>Who's Taking Who</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Atkinson+Hyperlegible:wght@400;700&display=swap">
+<style>
+/* Layout: one phone-width column. "Who's looking?" picks a lens; email finds sit on top for parents; each day is a band of event rows: time | kid, what, where, who's taking */
+:root {
+  --ground: #f6f7f9;
+  --card: #ffffff;
+  --ink: #17202b;
+  --muted: #5d6877;
+  --line: #e1e5eb;
+  --luco: #1f7a4d;
+  --naim: #2457c5;
+  --vega: #c2306b;
+  --family: #6b5bb5;
+  --ride: #b45309;
+  --ride-bg: #fff3df;
+  --ok-bg: #eef2f6;
+  --mail-bg: #eef1fb;
+  --display: "Bricolage Grotesque", "Avenir Next", system-ui, sans-serif;
+  --body: "Atkinson Hyperlegible", system-ui, -apple-system, sans-serif;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ground: #10151c; --card: #18202a; --ink: #eef2f6; --muted: #9aa6b5; --line: #2a3441;
+    --luco: #4cc28a; --naim: #7ea4ff; --vega: #ff7aaa; --family: #b3a6ff; --ride: #ffb35c; --ride-bg: #3a2a14;
+    --ok-bg: #222c38; --mail-bg: #1d2436;
+    color-scheme: dark;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: var(--ground); color: var(--ink); font: 17px/1.45 var(--body);
+  padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 48px max(16px, env(safe-area-inset-left));
+}
+.wrap { max-width: 640px; margin: 0 auto; display: grid; gap: 20px; }
+header { display: grid; gap: 12px; }
+.top { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+h1 { font: 800 clamp(30px, 8vw, 42px)/1 var(--display); letter-spacing: -0.02em; margin: 0; text-wrap: balance; }
+.lang { display: flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; flex: none; }
+.lang button { font: 700 14px var(--body); padding: 8px 12px; border: 0; background: transparent; color: var(--muted); cursor: pointer; }
+.lang button[aria-pressed="true"] { background: var(--ink); color: var(--ground); }
+.label { font: 700 13px var(--body); text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin: 0; }
+.filters { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip {
+  font: 700 15px var(--body); padding: 7px 14px; border-radius: 999px; cursor: pointer;
+  border: 2px solid var(--line); background: var(--card); color: var(--ink);
+}
+.chip[aria-pressed="true"] { border-color: currentColor; background: var(--ok-bg); }
+.chip.k-Luco { color: var(--luco); } .chip.k-Naim { color: var(--naim); } .chip.k-Vega { color: var(--vega); }
+.alert { font-weight: 700; color: var(--ride); background: var(--ride-bg); padding: 10px 14px; border-radius: 12px; margin: 0; }
+[hidden] { display: none !important; }
+
+.inbox { background: var(--mail-bg); border-radius: 16px; padding: 14px; display: grid; gap: 10px; }
+.inbox h2 { font: 600 20px/1.2 var(--display); margin: 0; }
+.inbox > p { margin: 0; color: var(--muted); font-size: 15px; }
+.sgs { display: grid; gap: 10px; }
+.sg { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; display: grid; gap: 6px; }
+.sg .when { font: 700 14px var(--body); color: var(--muted); font-variant-numeric: tabular-nums; }
+.sg .title { font-weight: 700; overflow-wrap: anywhere; }
+.sg .note { font-size: 15px; overflow-wrap: anywhere; }
+.sg .src { font-size: 13px; color: var(--muted); }
+.sg .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 4px; }
+.btn { font: 700 15px var(--body); padding: 8px 14px; border-radius: 10px; border: 2px solid var(--ink); background: var(--ink); color: var(--ground); text-decoration: none; cursor: pointer; }
+.btn.ghost { background: transparent; color: var(--ink); border-color: var(--line); }
+.sg.added { opacity: 0.7; }
+.toggle { justify-self: start; font: 700 15px var(--body); background: none; border: 0; color: var(--ink); text-decoration: underline; cursor: pointer; padding: 2px 0; }
+
+.days { display: grid; gap: 20px; }
+.day { display: grid; gap: 8px; }
+.day h2 { font: 600 20px/1.2 var(--display); margin: 0; display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.day h2 .today { font: 700 12px var(--body); text-transform: uppercase; letter-spacing: 0.08em; color: var(--ground); background: var(--ink); padding: 3px 8px; border-radius: 6px; }
+.day.quiet { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.day.quiet h2 { font-size: 17px; color: var(--muted); }
+.empty { color: var(--muted); font-size: 15px; margin: 0; }
+.ev {
+  background: var(--card); border: 1px solid var(--line); border-radius: 14px;
+  display: grid; grid-template-columns: 5.2em 1fr; gap: 4px 12px; padding: 12px 14px;
+  border-left: 6px solid var(--kid);
+}
+.k-Luco { --kid: var(--luco); } .k-Naim { --kid: var(--naim); } .k-Vega { --kid: var(--vega); } .k-Family { --kid: var(--family); }
+.time { font-variant-numeric: tabular-nums; font-weight: 700; white-space: nowrap; }
+.time small { display: block; font-weight: 400; color: var(--muted); font-size: 14px; }
+.what { display: grid; gap: 4px; min-width: 0; }
+.what .kid { font: 700 13px var(--body); text-transform: uppercase; letter-spacing: 0.07em; color: var(--kid); }
+.what .title { font-weight: 700; overflow-wrap: anywhere; }
+.what .where, .what .note { color: var(--muted); font-size: 15px; overflow-wrap: anywhere; }
+.who { display: inline-flex; align-items: center; width: fit-content; margin-top: 4px;
+  font: 700 14px var(--body); padding: 4px 10px; border-radius: 999px; background: var(--ok-bg); }
+.who.mine { background: var(--ink); color: var(--ground); }
+.who.missing { background: var(--ride-bg); color: var(--ride); }
+footer { color: var(--muted); font-size: 14px; display: grid; gap: 8px; border-top: 1px solid var(--line); padding-top: 16px; }
+footer p { margin: 0; }
+footer b { color: var(--ink); }
+button:focus-visible, a:focus-visible { outline: 3px solid var(--naim); outline-offset: 2px; }
+@media (max-width: 340px) { .ev { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="top">
+      <h1 id="h1">Who's taking who</h1>
+      <div class="lang" role="group" aria-label="Language">
+        <button id="lang-en" type="button" data-lang="en">EN</button>
+        <button id="lang-es" type="button" data-lang="es">ES</button>
+      </div>
+    </div>
+    <p class="label" id="me-label">Who's looking?</p>
+    <div class="filters" id="people" role="group" aria-labelledby="me-label"></div>
+    <p class="alert" id="alert" hidden></p>
+  </header>
+
+  <section class="inbox" id="inbox" hidden aria-labelledby="inbox-h">
+    <h2 id="inbox-h"></h2>
+    <p id="inbox-p"></p>
+    <div id="sgs" class="sgs"></div>
+    <button class="toggle" id="sg-more" type="button" hidden></button>
+  </section>
+
+  <main id="days" class="days" aria-live="polite"><p class="empty" id="loading">Loading the week…</p></main>
+  <button class="toggle" id="more" type="button" hidden></button>
+  <footer>
+    <p id="updated"></p>
+    <p id="howto"></p>
+  </footer>
+</div>
+<script>
+const T = {
+  en: { h1: "Who's taking who", me: "Who's looking?", everyone: "Everyone", family: "Family",
+        today: "Today", tomorrow: "Tomorrow", nothing: "Nothing on the calendar", nothingYou: "Nothing for you",
+        taking: "taking", you: "You're taking", missing: "Who's taking?", allday: "All day", until: d => `through ${d}`,
+        alert: n => n === 1 ? "1 ride this week still needs a driver." : `${n} rides this week still need a driver.`,
+        inboxH: n => n === 1 ? "1 date found in email" : `${n} dates found in email`,
+        inboxP: "Not on the calendar yet. Add the ones you want; they drop off this list once they're on the calendar.",
+        add: "Add to calendar", skip: "Not needed", added: "Opened in Google Calendar. Save it there.", undo: "Undo",
+        showAll: n => `Show ${n} more`, showLess: "Show fewer",
+        more: "Show next week", less: "Show this week only",
+        updated: d => `Updated ${d} from the family calendar.`,
+        howto: "<b>To add something:</b> put it on the family calendar with the kid's name in the title. Add who's taking in brackets, like “Ballet – Vega (Sassy taking Vega)”.",
+        loading: "Loading the week…", error: "The schedule didn't load. Refresh the page to try again." },
+  es: { h1: "¿Quién lleva a quién?", me: "¿Quién mira?", everyone: "Todos", family: "Familia",
+        today: "Hoy", tomorrow: "Mañana", nothing: "Nada en el calendario", nothingYou: "Nada para ti",
+        taking: "lleva", you: "Tú llevas", missing: "¿Quién lleva?", allday: "Todo el día", until: d => `hasta el ${d}`,
+        alert: n => n === 1 ? "Falta quién lleve en 1 actividad esta semana." : `Falta quién lleve en ${n} actividades esta semana.`,
+        inboxH: n => n === 1 ? "1 fecha encontrada en el correo" : `${n} fechas encontradas en el correo`,
+        inboxP: "Todavía no están en el calendario. Añade las que quieras; desaparecen de aquí cuando estén en el calendario.",
+        add: "Añadir al calendario", skip: "No hace falta", added: "Abierto en Google Calendar. Guárdalo allí.", undo: "Deshacer",
+        showAll: n => `Ver ${n} más`, showLess: "Ver menos",
+        more: "Ver la próxima semana", less: "Ver solo esta semana",
+        updated: d => `Actualizado ${d} desde el calendario de la familia.`,
+        howto: "<b>Para añadir algo:</b> ponlo en el calendario de la familia con el nombre del niño en el título. Pon quién lleva entre paréntesis, por ejemplo “Ballet – Vega (Sassy taking Vega)”.",
+        loading: "Cargando la semana…", error: "No se cargó el horario. Recarga la página." }
+};
+const KIDS = ["Luco", "Naim", "Vega"];
+const PARENTS = ["Deroy", "Jenna"];
+const PEOPLE = ["everyone", ...PARENTS, "Sassy", ...KIDS];
+const params = new URLSearchParams(location.search);
+function stored(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+function store(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+function storedSet(k) { try { return new Set(JSON.parse(localStorage.getItem(k) || "[]")); } catch (e) { return new Set(); } }
+function storeSet(k, s) { store(k, JSON.stringify([...s])); }
+
+let me = params.get("me") || stored("me") || "everyone";
+me = PEOPLE.find(p => p.toLowerCase() === me.toLowerCase()) || "everyone";
+let lang = params.get("lang") || stored("lang") || (me === "Sassy" ? "es" : (navigator.language || "en").slice(0, 2));
+if (!T[lang]) lang = "en";
+let showTwoWeeks = false, showAllSg = false;
+let skipped = storedSet("skipped"), added = storedSet("added");
+let data = null;
+
+const locale = () => lang === "es" ? "es-US" : "en-US";
+const tr = k => T[lang][k];
+function fmtTime(hhmm) {
+  const [h, m] = hhmm.split(":").map(Number);
+  return new Date(2000, 0, 1, h, m).toLocaleTimeString(locale(), { hour: "numeric", minute: "2-digit" });
+}
+function parseDate(iso) { const [y, m, d] = iso.split("-").map(Number); return new Date(y, m - 1, d); }
+function isoOf(d) { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; }
+function fmtDay(iso, opts) { const s = parseDate(iso).toLocaleDateString(locale(), opts); return s.charAt(0).toUpperCase() + s.slice(1); }
+function el(tag, cls, text) { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; }
+const kidLabel = k => k === "Family" ? tr("family") : k;
+
+// What each person needs to see.
+function relevant(e) {
+  if (me === "everyone") return true;
+  if (e.kids.includes("Family")) return true;
+  if (KIDS.includes(me)) return e.kids.includes(me);
+  return e.driver === me || (!e.driver && !!e.start);   // parents and Sassy: their drives + open rides
+}
+const isParentView = () => me === "everyone" || PARENTS.includes(me);
+
+function calLink(sg) {
+  const compact = d => d.replace(/-/g, "");
+  let dates;
+  if (sg.start) {
+    const end = sg.end || sg.start;
+    dates = `${compact(sg.date)}T${sg.start.replace(":", "")}00/${compact(sg.date)}T${end.replace(":", "")}00`;
+  } else {
+    const last = parseDate(sg.endDate || sg.date); last.setDate(last.getDate() + 1);
+    dates = `${compact(sg.date)}/${compact(isoOf(last))}`;
+  }
+  const p = new URLSearchParams({ action: "TEMPLATE", text: sg.title, dates, ctz: "America/New_York",
+    details: [sg.note, sg.source ? `Found in: ${sg.source}` : ""].filter(Boolean).join("\n\n") });
+  if (data.guests && data.guests.length) p.set("add", data.guests.join(","));
+  return "https://calendar.google.com/calendar/render?" + p.toString();
+}
+
+function renderChrome() {
+  document.documentElement.lang = lang;
+  document.title = tr("h1");
+  document.getElementById("h1").textContent = tr("h1");
+  document.getElementById("me-label").textContent = tr("me");
+  document.querySelectorAll(".lang button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.lang === lang)));
+  const f = document.getElementById("people");
+  f.replaceChildren();
+  PEOPLE.forEach(p => {
+    const b = el("button", "chip" + (KIDS.includes(p) ? " k-" + p : ""), p === "everyone" ? tr("everyone") : p);
+    b.type = "button"; b.id = "me-" + p.toLowerCase();
+    b.setAttribute("aria-pressed", String(me === p));
+    b.onclick = () => { me = p; store("me", p); render(); };
+    f.append(b);
+  });
+}
+
+function renderInbox() {
+  const box = document.getElementById("inbox");
+  const list = (data.suggestions || []).filter(s => !skipped.has(s.id));
+  box.hidden = !isParentView() || !list.length;
+  if (box.hidden) return;
+  const waiting = list.filter(s => !added.has(s.id)).length;
+  document.getElementById("inbox-h").textContent = T[lang].inboxH(waiting || list.length);
+  document.getElementById("inbox-p").textContent = tr("inboxP");
+  const wrap = document.getElementById("sgs");
+  wrap.replaceChildren();
+  const LIMIT = 3;
+  const shown = showAllSg ? list : list.slice(0, LIMIT);
+  shown.forEach(sg => {
+    const card = el("article", "sg" + (added.has(sg.id) ? " added" : ""));
+    let when = fmtDay(sg.date, { weekday: "short", month: "short", day: "numeric" });
+    if (sg.endDate) when += " – " + fmtDay(sg.endDate, { month: "short", day: "numeric" });
+    when += " · " + (sg.start ? fmtTime(sg.start) + (sg.end ? "–" + fmtTime(sg.end) : "") : tr("allday"));
+    card.append(el("span", "when", when), el("span", "title", sg.title));
+    if (sg.note) card.append(el("span", "note", sg.note));
+    if (sg.source) card.append(el("span", "src", sg.source));
+    const actions = el("div", "actions");
+    if (added.has(sg.id)) {
+      actions.append(el("span", "note", tr("added")));
+      const u = el("button", "btn ghost", tr("undo")); u.type = "button";
+      u.onclick = () => { added.delete(sg.id); storeSet("added", added); renderInbox(); };
+      actions.append(u);
+    } else {
+      const a = el("a", "btn", tr("add"));
+      a.href = calLink(sg); a.target = "_blank"; a.rel = "noopener";
+      a.onclick = () => { added.add(sg.id); storeSet("added", added); setTimeout(renderInbox, 0); };
+      const s = el("button", "btn ghost", tr("skip")); s.type = "button";
+      s.onclick = () => { skipped.add(sg.id); storeSet("skipped", skipped); renderInbox(); };
+      actions.append(a, s);
+    }
+    card.append(actions);
+    wrap.append(card);
+  });
+  const more = document.getElementById("sg-more");
+  more.hidden = list.length <= LIMIT;
+  more.textContent = showAllSg ? tr("showLess") : T[lang].showAll(list.length - LIMIT);
+}
+
+function render() {
+  renderChrome();
+  if (!data) return;
+  renderInbox();
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const todayIso = isoOf(today);
+  const span = showTwoWeeks ? 14 : 7;
+  const inWeek = data.events.filter(e => e.date >= todayIso && (parseDate(e.date) - today) / 864e5 < 7 && relevant(e));
+  const needs = inWeek.filter(e => !e.driver && e.start).length;
+  const alert = document.getElementById("alert");
+  alert.hidden = needs === 0;
+  alert.textContent = needs ? T[lang].alert(needs) : "";
+
+  const days = document.getElementById("days");
+  days.replaceChildren();
+  for (let i = 0; i < span; i++) {
+    const d = new Date(today); d.setDate(today.getDate() + i);
+    const iso = isoOf(d);
+    const evs = data.events.filter(e => e.date === iso && relevant(e));
+    const sec = el("section", "day");
+    const h = el("h2");
+    h.append(el("span", null, fmtDay(iso, { weekday: "long", month: "short", day: "numeric" })));
+    if (i === 0) h.append(el("span", "today", tr("today")));
+    else if (i === 1) h.append(el("span", "today", tr("tomorrow")));
+    sec.append(h);
+    if (!evs.length) { sec.classList.add("quiet"); sec.append(el("p", "empty", me === "everyone" ? tr("nothing") : tr("nothingYou"))); }
+    evs.forEach(e => {
+      const row = el("article", "ev k-" + e.kids[0]);
+      const time = el("div", "time", e.start ? fmtTime(e.start) : tr("allday"));
+      if (e.end && e.end !== e.start) time.append(el("small", null, "– " + fmtTime(e.end)));
+      const what = el("div", "what");
+      what.append(el("span", "kid", e.kids.map(kidLabel).join(" + ")), el("span", "title", e.title));
+      if (e.endDate) what.append(el("span", "where", T[lang].until(fmtDay(e.endDate, { month: "short", day: "numeric" }))));
+      if (e.where) what.append(el("span", "where", e.where));
+      if (e.note) what.append(el("span", "note", e.note));
+      if (e.driver || e.start) {
+        const mine = e.driver && e.driver === me;
+        const who = el("span", "who" + (mine ? " mine" : e.driver ? "" : " missing"),
+          mine ? tr("you") : e.driver ? `${e.driver} ${tr("taking")}` : tr("missing"));
+        what.append(who);
+      }
+      row.append(time, what);
+      sec.append(row);
+    });
+    days.append(sec);
+  }
+  const more = document.getElementById("more");
+  more.hidden = false;
+  more.textContent = showTwoWeeks ? tr("less") : tr("more");
+  const up = new Date(data.updated);
+  document.getElementById("updated").textContent = T[lang].updated(up.toLocaleString(locale(), { weekday: "short", hour: "numeric", minute: "2-digit" }));
+  document.getElementById("howto").innerHTML = tr("howto");
+}
+
+document.querySelectorAll(".lang button").forEach(b => b.onclick = () => { lang = b.dataset.lang; store("lang", lang); render(); });
+document.getElementById("more").onclick = () => { showTwoWeeks = !showTwoWeeks; render(); };
+document.getElementById("sg-more").onclick = () => { showAllSg = !showAllSg; renderInbox(); };
+renderChrome();
+document.getElementById("loading").textContent = tr("loading");
+fetch("data.json", { cache: "no-store" })
+  .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
+  .then(j => { data = j; render(); })
+  .catch(() => { document.getElementById("days").replaceChildren(el("p", "empty", tr("error"))); });
+</script>
+</body>
+</html>
