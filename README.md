@@ -9,7 +9,7 @@ A phone page for the kids and Sassy: each kid's activities for the next week, an
 
 ## Other sources
 - **Team schedules (Sprocket):** in the Sprocket app, each team's schedule → Calendar → Subscribe → Copy link. Save them in the repo secret `KID_FEEDS`, one `Kid|link` per line. Games that are already on the family calendar show once. A team code in the title wins over the feed's kid (BU15 = Luco, BU13 = Naim), so one family feed can carry both boys.
-- **Dinner:** an evening event titled `Dinner (Sassy cooking)`, `Dinner: takeout` or plain `Dinner` gives that night's Dinner line. Every night without one shows "Who's cooking?" and counts in the banner.
+- **Dinner:** an evening event titled `Dinner (Sassy cooking)`, `Dinner: takeout` or plain `Dinner` fills that night on the **Dinner** filter. Every night without one shows "Who's cooking?" there and counts in its banner; Deroy, Jenna and Sassy also see their own cooking nights in their views. Email finds sit on their own **From email** tab.
 - **Email:** a daily scan of deroy@hyperakt.com (school, Konstella, soccer, dance, Jenna's notes) writes dates that aren't on the calendar to the secret `SUGGESTIONS`. Parents see them on the board with **Add to calendar** (opens Google Calendar pre-filled, with `FAMILY_GUESTS` invited) or **Not needed**. A suggestion drops off once a matching event is on the calendar.
 
 ## Who's looking

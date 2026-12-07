@@ -60,6 +60,10 @@ h1 { font: 800 clamp(30px, 8vw, 42px)/1 var(--display); letter-spacing: -0.02em;
 .alert { font-weight: 700; color: var(--ride); background: var(--ride-bg); padding: 10px 14px; border-radius: 12px; margin: 0; }
 [hidden] { display: none !important; }
 
+.tabs { display: flex; gap: 4px; border-bottom: 2px solid var(--line); }
+.tabs button { font: 700 16px var(--body); background: none; border: 0; border-bottom: 3px solid transparent; margin-bottom: -2px;
+  padding: 10px 12px; min-height: 44px; color: var(--muted); cursor: pointer; }
+.tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--ink); }
 .inbox { background: var(--mail-bg); border-radius: 16px; padding: 14px; display: grid; gap: 10px; }
 .inbox h2 { font: 600 20px/1.2 var(--display); margin: 0; }
 .inbox > p { margin: 0; color: var(--muted); font-size: 15px; }
@@ -122,6 +126,11 @@ button:focus-visible, a:focus-visible { outline: 3px solid var(--naim); outline-
     <p class="alert" id="alert" hidden></p>
   </header>
 
+  <nav class="tabs" id="tabs" role="tablist" hidden>
+    <button id="tab-schedule" type="button" role="tab" data-view="schedule"></button>
+    <button id="tab-inbox" type="button" role="tab" data-view="inbox"></button>
+  </nav>
+
   <section class="inbox" id="inbox" hidden aria-labelledby="inbox-h">
     <h2 id="inbox-h"></h2>
     <p id="inbox-p"></p>
@@ -144,6 +153,7 @@ const T = {
         alert: n => n === 1 ? "1 ride this week still needs a driver." : `${n} rides this week still need a driver.`,
         dinner: "Dinner", cooking: "cooking", youCook: "You're cooking", missingCook: "Who's cooking?",
         alertDinner: n => n === 1 ? "1 dinner this week needs a cook." : `${n} dinners this week need a cook.`,
+        tabSchedule: "Schedule", tabInbox: n => `From email (${n})`,
         inboxH: n => n === 1 ? "1 date found in email" : `${n} dates found in email`,
         inboxP: "Not on the calendar yet. Add the ones you want; they drop off this list once they're on the calendar.",
         add: "Add to calendar", skip: "Not needed", added: "Opened in Google Calendar. Save it there.", undo: "Undo",
@@ -158,6 +168,7 @@ const T = {
         alert: n => n === 1 ? "Falta quién lleve en 1 actividad esta semana." : `Falta quién lleve en ${n} actividades esta semana.`,
         dinner: "Cena", cooking: "cocina", youCook: "Tú cocinas", missingCook: "¿Quién cocina?",
         alertDinner: n => n === 1 ? "Falta quién cocine 1 cena esta semana." : `Falta quién cocine ${n} cenas esta semana.`,
+        tabSchedule: "Horario", tabInbox: n => `Del correo (${n})`,
         inboxH: n => n === 1 ? "1 fecha encontrada en el correo" : `${n} fechas encontradas en el correo`,
         inboxP: "Todavía no están en el calendario. Añade las que quieras; desaparecen de aquí cuando estén en el calendario.",
         add: "Añadir al calendario", skip: "No hace falta", added: "Abierto en Google Calendar. Guárdalo allí.", undo: "Deshacer",
@@ -169,7 +180,7 @@ const T = {
 };
 const KIDS = ["Luco", "Naim", "Vega"];
 const PARENTS = ["Deroy", "Jenna"];
-const PEOPLE = ["everyone", ...PARENTS, "Sassy", ...KIDS];
+const PEOPLE = ["everyone", ...PARENTS, "Sassy", ...KIDS, "Dinner"];
 const params = new URLSearchParams(location.search);
 function stored(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
 function store(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
@@ -183,6 +194,7 @@ if (!T[lang]) lang = "en";
 let showTwoWeeks = false, showAllSg = false;
 let skipped = storedSet("skipped"), added = storedSet("added");
 let data = null;
+let view = stored("view") === "inbox" ? "inbox" : "schedule";
 
 const locale = () => lang === "es" ? "es-US" : "en-US";
 const tr = k => T[lang][k];
@@ -198,6 +210,7 @@ const kidLabel = k => k === "Family" ? tr("family") : k;
 
 // What each person needs to see.
 function relevant(e) {
+  if (me === "Dinner") return false;
   if (me === "everyone") return true;
   if (e.kids.includes("Family")) return true;
   if (KIDS.includes(me)) return e.kids.includes(me);
@@ -205,8 +218,8 @@ function relevant(e) {
 }
 const isParentView = () => me === "everyone" || PARENTS.includes(me);
 const dinnerOf = iso => (data.dinners || []).find(x => x.date === iso) || { date: iso, cook: null };
-// Kids and Everyone see every dinner; Deroy, Jenna and Sassy see their own nights plus open ones.
-const dinnerRelevant = dn => me === "everyone" || KIDS.includes(me) || !dn.cook || dn.cook === me;
+// The Dinner filter shows every night; Deroy, Jenna and Sassy also see their own cooking nights.
+const dinnerRelevant = dn => me === "Dinner" || (!!dn.cook && dn.cook === me);
 
 function calLink(sg) {
   const compact = d => d.replace(/-/g, "");
@@ -233,7 +246,7 @@ function renderChrome() {
   const f = document.getElementById("people");
   f.replaceChildren();
   PEOPLE.forEach(p => {
-    const b = el("button", "chip" + (KIDS.includes(p) ? " k-" + p : ""), p === "everyone" ? tr("everyone") : p);
+    const b = el("button", "chip" + (KIDS.includes(p) ? " k-" + p : ""), p === "everyone" ? tr("everyone") : p === "Dinner" ? tr("dinner") : p);
     b.type = "button"; b.id = "me-" + p.toLowerCase();
     b.setAttribute("aria-pressed", String(me === p));
     b.onclick = () => { me = p; store("me", p); render(); };
@@ -244,15 +257,21 @@ function renderChrome() {
 function renderInbox() {
   const box = document.getElementById("inbox");
   const list = (data.suggestions || []).filter(s => !skipped.has(s.id));
-  box.hidden = !isParentView() || !list.length;
-  if (box.hidden) return;
   const waiting = list.filter(s => !added.has(s.id)).length;
+  const tabs = document.getElementById("tabs");
+  tabs.hidden = !isParentView() || !list.length;
+  if (tabs.hidden) view = "schedule";
+  document.getElementById("tab-schedule").textContent = tr("tabSchedule");
+  document.getElementById("tab-inbox").textContent = T[lang].tabInbox(waiting);
+  tabs.querySelectorAll("button").forEach(b => b.setAttribute("aria-selected", String(b.dataset.view === view)));
+  box.hidden = view !== "inbox";
+  if (box.hidden) return;
   document.getElementById("inbox-h").textContent = T[lang].inboxH(waiting || list.length);
   document.getElementById("inbox-p").textContent = tr("inboxP");
   const wrap = document.getElementById("sgs");
   wrap.replaceChildren();
-  const LIMIT = 3;
-  const shown = showAllSg ? list : list.slice(0, LIMIT);
+  const LIMIT = list.length;   // its own tab now: show them all
+  const shown = list;
   shown.forEach(sg => {
     const card = el("article", "sg" + (added.has(sg.id) ? " added" : ""));
     let when = fmtDay(sg.date, { weekday: "short", month: "short", day: "numeric" });
@@ -287,19 +306,21 @@ function render() {
   renderChrome();
   if (!data) return;
   renderInbox();
+  const onSchedule = view === "schedule";
+  document.getElementById("days").hidden = !onSchedule;
   const today = new Date(); today.setHours(0, 0, 0, 0);
   const todayIso = isoOf(today);
   const span = showTwoWeeks ? 14 : 7;
   const inWeek = data.events.filter(e => e.date >= todayIso && (parseDate(e.date) - today) / 864e5 < 7 && relevant(e));
   const needs = inWeek.filter(e => !e.driver && e.start).length;
   let openDinners = 0;
-  if (!KIDS.includes(me)) for (let i = 0; i < 7; i++) {
+  if (me === "Dinner") for (let i = 0; i < 7; i++) {
     const d = new Date(today); d.setDate(today.getDate() + i);
     if (!dinnerOf(isoOf(d)).cook) openDinners++;
   }
   const alert = document.getElementById("alert");
   const parts = [needs ? T[lang].alert(needs) : "", openDinners ? T[lang].alertDinner(openDinners) : ""].filter(Boolean);
-  alert.hidden = !parts.length;
+  alert.hidden = !parts.length || !onSchedule;
   alert.textContent = parts.join(" ");
 
   const days = document.getElementById("days");
@@ -335,7 +356,7 @@ function render() {
       row.append(time, what);
       sec.append(row);
     });
-    if (!evs.length && showDinner) sec.append(el("p", "empty", me === "everyone" ? tr("nothing") : tr("nothingYou")));
+    if (!evs.length && showDinner && me !== "Dinner") sec.append(el("p", "empty", me === "everyone" ? tr("nothing") : tr("nothingYou")));
     if (showDinner) {
       const row = el("article", "ev dinner");
       const what = el("div", "what");
@@ -349,7 +370,7 @@ function render() {
     days.append(sec);
   }
   const more = document.getElementById("more");
-  more.hidden = false;
+  more.hidden = !onSchedule;
   more.textContent = showTwoWeeks ? tr("less") : tr("more");
   const up = new Date(data.updated);
   document.getElementById("updated").textContent = T[lang].updated(up.toLocaleString(locale(), { weekday: "short", hour: "numeric", minute: "2-digit" }));
@@ -358,6 +379,7 @@ function render() {
 
 document.querySelectorAll(".lang button").forEach(b => b.onclick = () => { lang = b.dataset.lang; store("lang", lang); render(); });
 document.getElementById("more").onclick = () => { showTwoWeeks = !showTwoWeeks; render(); };
+document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => { view = b.dataset.view; store("view", view); render(); window.scrollTo(0, 0); });
 document.getElementById("sg-more").onclick = () => { showAllSg = !showAllSg; renderInbox(); };
 renderChrome();
 document.getElementById("loading").textContent = tr("loading");
