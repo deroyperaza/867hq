@@ -24,8 +24,8 @@ TZ = ZoneInfo("America/New_York")
 DAYS_AHEAD = 14
 
 KIDS = {
-    "Luco": {"emails": [], "words": []},
-    "Naim": {"emails": [], "words": ["goalie", "piano"]},
+    "Luco": {"emails": [], "words": ["bu15", "u15"]},
+    "Naim": {"emails": [], "words": ["goalie", "piano", "bu13", "u13"]},
     "Vega": {"emails": [], "words": ["ballet", "abt", "hip hop", "dance", "jazz",
                                      "steps", "audition", "gymnastics", "acro", "peridance"]},
 }
@@ -46,7 +46,9 @@ def word_in(word, text):
 
 def find_kids(title, attendees, feed_kid=None):
     if feed_kid:
-        return [feed_kid]
+        # A team feed can carry both boys (BU15 = Luco, BU13 = Naim): the team code wins.
+        by_word = [k for k, v in KIDS.items() if any(word_in(w, title) for w in v["words"])]
+        return by_word or [feed_kid]
     named = [k for k in KIDS if word_in(k, title)]
     if named:
         return named
@@ -59,6 +61,45 @@ def find_kids(title, attendees, feed_kid=None):
     if any(word_in(w, title) for w in FAMILY_WORDS):
         return ["Family"]
     return []
+
+
+DINNER_RE = re.compile(r"^\s*(dinner|cena)\b", re.I)
+
+
+def find_cook(title):
+    """'Dinner (Sassy cooking)' -> Sassy; 'Dinner: takeout' -> Takeout; plain 'Dinner' -> None."""
+    m = re.search(r"\(([^)]*?)\b(cooking|cooks|cocina)\b[^)]*\)", title, re.I)
+    if m:
+        for d in DRIVERS:
+            if word_in(d, m.group(0)):
+                return ALIASES.get(d, d)
+        return m.group(1).strip().title() or None
+    rest = DINNER_RE.sub("", title).strip(" :-–—")
+    rest = re.sub(r"\s*\([^)]*\)", "", rest).strip()
+    if not rest:
+        return None
+    for d in DRIVERS:
+        if rest.lower() == d.lower():
+            return ALIASES.get(d, d)
+    return rest[:1].upper() + rest[1:]
+
+
+def build_dinners(raw, today):
+    start = datetime.combine(today, time(0), TZ)
+    end = start + timedelta(days=DAYS_AHEAD)
+    out = {}
+    for ev in raw:
+        if not DINNER_RE.match(ev["title"]):
+            continue
+        s, _ = to_local(ev["start"])
+        if s < start or s >= end:
+            continue
+        day = s.date().isoformat()
+        cook = find_cook(ev["title"])
+        if day not in out or (cook and not out[day]["cook"]):
+            out[day] = {"date": day, "cook": cook, "person": cook in DRIVERS,
+                        "note": clean_note(ev.get("description", ""))}
+    return sorted(out.values(), key=lambda x: x["date"])
 
 
 def find_driver(title, description):
@@ -95,7 +136,7 @@ def clean_note(description):
 def short_place(location):
     if not location:
         return ""
-    return location.split(",")[0].strip().rstrip(" -")
+    return re.split(r"[,\n]", location)[0].strip().rstrip(" -")
 
 
 def to_local(value):
@@ -135,6 +176,8 @@ def build_events(raw, today):
     end = start + timedelta(days=DAYS_AHEAD)
     events, seen = [], {}
     for ev in raw:
+        if DINNER_RE.match(ev["title"]):
+            continue  # dinner assignments have their own line
         s, all_day = to_local(ev["start"])
         e, _ = to_local(ev.get("end") or ev["start"])
         if e <= start or s >= end:
@@ -207,7 +250,10 @@ def main():
         url = os.environ.get("FAMILY_ICS_URL")
         if not url:
             sys.exit("Set FAMILY_ICS_URL or pass --raw")
-        raw = from_ics(url, s, s + timedelta(days=DAYS_AHEAD))
+        # One calendar address per line: family, personal, work...
+        raw = []
+        for u in url.split():
+            raw += from_ics(u, s, s + timedelta(days=DAYS_AHEAD))
         for line in (os.environ.get("KID_FEEDS") or "").splitlines():
             if "|" in line:
                 kid, feed = line.split("|", 1)
@@ -224,6 +270,7 @@ def main():
         "days": DAYS_AHEAD,
         "guests": [g.strip() for g in (os.environ.get("FAMILY_GUESTS") or "").split(",") if g.strip()],
         "events": events,
+        "dinners": build_dinners(raw, today),
         "suggestions": sorted(open_suggestions(suggestions, events, today), key=lambda x: (x["date"], x.get("start") or "")),
     }
     os.makedirs(os.path.dirname(a.out) or ".", exist_ok=True)

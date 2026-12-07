@@ -87,6 +87,8 @@ h1 { font: 800 clamp(30px, 8vw, 42px)/1 var(--display); letter-spacing: -0.02em;
   display: grid; grid-template-columns: 5.2em 1fr; gap: 4px 12px; padding: 12px 14px;
   border-left: 6px solid var(--kid);
 }
+.ev.dinner { --kid: var(--ink); background: transparent; border-style: dashed; border-left-style: solid; padding-block: 8px; }
+.ev.dinner .time { color: var(--muted); }
 .k-Luco { --kid: var(--luco); } .k-Naim { --kid: var(--naim); } .k-Vega { --kid: var(--vega); } .k-Family { --kid: var(--family); }
 .time { font-variant-numeric: tabular-nums; font-weight: 700; white-space: nowrap; }
 .time small { display: block; font-weight: 400; color: var(--muted); font-size: 14px; }
@@ -140,25 +142,29 @@ const T = {
         today: "Today", tomorrow: "Tomorrow", nothing: "Nothing on the calendar", nothingYou: "Nothing for you",
         taking: "taking", you: "You're taking", missing: "Who's taking?", allday: "All day", until: d => `through ${d}`,
         alert: n => n === 1 ? "1 ride this week still needs a driver." : `${n} rides this week still need a driver.`,
+        dinner: "Dinner", cooking: "cooking", youCook: "You're cooking", missingCook: "Who's cooking?",
+        alertDinner: n => n === 1 ? "1 dinner this week needs a cook." : `${n} dinners this week need a cook.`,
         inboxH: n => n === 1 ? "1 date found in email" : `${n} dates found in email`,
         inboxP: "Not on the calendar yet. Add the ones you want; they drop off this list once they're on the calendar.",
         add: "Add to calendar", skip: "Not needed", added: "Opened in Google Calendar. Save it there.", undo: "Undo",
         showAll: n => `Show ${n} more`, showLess: "Show fewer",
         more: "Show next week", less: "Show this week only",
         updated: d => `Updated ${d} from the family calendar.`,
-        howto: "<b>To add something:</b> put it on the family calendar with the kid's name in the title. Add who's taking in brackets, like “Ballet – Vega (Sassy taking Vega)”.",
+        howto: "<b>To add something:</b> put it on the family calendar with the kid's name in the title. Add who's taking in brackets, like “Ballet – Vega (Sassy taking Vega)”. For dinner, add an evening event like “Dinner (Deroy cooking)”.",
         loading: "Loading the week…", error: "The schedule didn't load. Refresh the page to try again." },
   es: { h1: "¿Quién lleva a quién?", me: "¿Quién mira?", everyone: "Todos", family: "Familia",
         today: "Hoy", tomorrow: "Mañana", nothing: "Nada en el calendario", nothingYou: "Nada para ti",
         taking: "lleva", you: "Tú llevas", missing: "¿Quién lleva?", allday: "Todo el día", until: d => `hasta el ${d}`,
         alert: n => n === 1 ? "Falta quién lleve en 1 actividad esta semana." : `Falta quién lleve en ${n} actividades esta semana.`,
+        dinner: "Cena", cooking: "cocina", youCook: "Tú cocinas", missingCook: "¿Quién cocina?",
+        alertDinner: n => n === 1 ? "Falta quién cocine 1 cena esta semana." : `Falta quién cocine ${n} cenas esta semana.`,
         inboxH: n => n === 1 ? "1 fecha encontrada en el correo" : `${n} fechas encontradas en el correo`,
         inboxP: "Todavía no están en el calendario. Añade las que quieras; desaparecen de aquí cuando estén en el calendario.",
         add: "Añadir al calendario", skip: "No hace falta", added: "Abierto en Google Calendar. Guárdalo allí.", undo: "Deshacer",
         showAll: n => `Ver ${n} más`, showLess: "Ver menos",
         more: "Ver la próxima semana", less: "Ver solo esta semana",
         updated: d => `Actualizado ${d} desde el calendario de la familia.`,
-        howto: "<b>Para añadir algo:</b> ponlo en el calendario de la familia con el nombre del niño en el título. Pon quién lleva entre paréntesis, por ejemplo “Ballet – Vega (Sassy taking Vega)”.",
+        howto: "<b>Para añadir algo:</b> ponlo en el calendario de la familia con el nombre del niño en el título. Pon quién lleva entre paréntesis, por ejemplo “Ballet – Vega (Sassy taking Vega)”. Para la cena, añade un evento como “Dinner (Sassy cooking)”.",
         loading: "Cargando la semana…", error: "No se cargó el horario. Recarga la página." }
 };
 const KIDS = ["Luco", "Naim", "Vega"];
@@ -198,6 +204,9 @@ function relevant(e) {
   return e.driver === me || (!e.driver && !!e.start);   // parents and Sassy: their drives + open rides
 }
 const isParentView = () => me === "everyone" || PARENTS.includes(me);
+const dinnerOf = iso => (data.dinners || []).find(x => x.date === iso) || { date: iso, cook: null };
+// Kids and Everyone see every dinner; Deroy, Jenna and Sassy see their own nights plus open ones.
+const dinnerRelevant = dn => me === "everyone" || KIDS.includes(me) || !dn.cook || dn.cook === me;
 
 function calLink(sg) {
   const compact = d => d.replace(/-/g, "");
@@ -283,9 +292,15 @@ function render() {
   const span = showTwoWeeks ? 14 : 7;
   const inWeek = data.events.filter(e => e.date >= todayIso && (parseDate(e.date) - today) / 864e5 < 7 && relevant(e));
   const needs = inWeek.filter(e => !e.driver && e.start).length;
+  let openDinners = 0;
+  if (!KIDS.includes(me)) for (let i = 0; i < 7; i++) {
+    const d = new Date(today); d.setDate(today.getDate() + i);
+    if (!dinnerOf(isoOf(d)).cook) openDinners++;
+  }
   const alert = document.getElementById("alert");
-  alert.hidden = needs === 0;
-  alert.textContent = needs ? T[lang].alert(needs) : "";
+  const parts = [needs ? T[lang].alert(needs) : "", openDinners ? T[lang].alertDinner(openDinners) : ""].filter(Boolean);
+  alert.hidden = !parts.length;
+  alert.textContent = parts.join(" ");
 
   const days = document.getElementById("days");
   days.replaceChildren();
@@ -299,7 +314,9 @@ function render() {
     if (i === 0) h.append(el("span", "today", tr("today")));
     else if (i === 1) h.append(el("span", "today", tr("tomorrow")));
     sec.append(h);
-    if (!evs.length) { sec.classList.add("quiet"); sec.append(el("p", "empty", me === "everyone" ? tr("nothing") : tr("nothingYou"))); }
+    const dn = dinnerOf(iso);
+    const showDinner = dinnerRelevant(dn);
+    if (!evs.length && !showDinner) { sec.classList.add("quiet"); sec.append(el("p", "empty", me === "everyone" ? tr("nothing") : tr("nothingYou"))); }
     evs.forEach(e => {
       const row = el("article", "ev k-" + e.kids[0]);
       const time = el("div", "time", e.start ? fmtTime(e.start) : tr("allday"));
@@ -318,6 +335,17 @@ function render() {
       row.append(time, what);
       sec.append(row);
     });
+    if (!evs.length && showDinner) sec.append(el("p", "empty", me === "everyone" ? tr("nothing") : tr("nothingYou")));
+    if (showDinner) {
+      const row = el("article", "ev dinner");
+      const what = el("div", "what");
+      const mine = dn.cook && dn.cook === me;
+      what.append(el("span", "who" + (mine ? " mine" : dn.cook ? "" : " missing"),
+        mine ? tr("youCook") : dn.cook ? (dn.person ? `${dn.cook} ${tr("cooking")}` : dn.cook) : tr("missingCook")));
+      if (dn.note) what.append(el("span", "note", dn.note));
+      row.append(el("div", "time", tr("dinner")), what);
+      sec.append(row);
+    }
     days.append(sec);
   }
   const more = document.getElementById("more");
@@ -333,10 +361,16 @@ document.getElementById("more").onclick = () => { showTwoWeeks = !showTwoWeeks; 
 document.getElementById("sg-more").onclick = () => { showAllSg = !showAllSg; renderInbox(); };
 renderChrome();
 document.getElementById("loading").textContent = tr("loading");
-fetch("data.json", { cache: "no-store" })
-  .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
-  .then(j => { data = j; render(); })
-  .catch(() => { document.getElementById("days").replaceChildren(el("p", "empty", tr("error"))); });
+function load() {
+  fetch("data.json", { cache: "no-store" })
+    .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then(j => { data = j; render(); })
+    .catch(() => { if (!data) document.getElementById("days").replaceChildren(el("p", "empty", tr("error"))); });
+}
+load();
+// A phone keeps the tab open for days: refresh when it comes back and every 15 minutes, so "Today" stays today.
+document.addEventListener("visibilitychange", () => { if (!document.hidden) load(); });
+setInterval(load, 15 * 60e3);
 </script>
 </body>
 </html>
