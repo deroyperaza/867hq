@@ -93,8 +93,10 @@ h1 { font: 800 clamp(30px, 8vw, 42px)/1 var(--display); letter-spacing: -0.02em;
 }
 .ev.dinner { --kid: var(--ink); background: transparent; border-style: dashed; border-left-style: solid; padding-block: 8px; }
 .ev.dinner .time { color: var(--muted); }
+.k-Deroy, .k-Jenna { --kid: var(--muted); }
 .k-Luco { --kid: var(--luco); } .k-Naim { --kid: var(--naim); } .k-Vega { --kid: var(--vega); } .k-Family { --kid: var(--family); }
 .time { font-variant-numeric: tabular-nums; font-weight: 700; white-space: nowrap; }
+.time.wrap { white-space: normal; }
 .time small { display: block; font-weight: 400; color: var(--muted); font-size: 14px; }
 .what { display: grid; gap: 4px; min-width: 0; }
 .what .kid { font: 700 13px var(--body); text-transform: uppercase; letter-spacing: 0.07em; color: var(--kid); }
@@ -151,6 +153,8 @@ const T = {
         today: "Today", tomorrow: "Tomorrow", nothing: "Nothing on the calendar", nothingYou: "Nothing for you",
         taking: "taking", you: "You're taking", missing: "Who's taking?", allday: "All day", until: d => `through ${d}`,
         alert: n => n === 1 ? "1 ride this week still needs a driver." : `${n} rides this week still need a driver.`,
+        pickup: "School pickup", afterSchool: "After school", pickingUp: "picking up", youPickUp: "You're picking up",
+        missingPickup: "Who's picking up?", train: "Takes the train",
         dinner: "Dinner", cooking: "cooking", youCook: "You're cooking", missingCook: "Who's cooking?",
         alertDinner: n => n === 1 ? "1 dinner this week needs a cook." : `${n} dinners this week need a cook.`,
         tabSchedule: "Schedule", tabInbox: n => `From email (${n})`,
@@ -166,6 +170,8 @@ const T = {
         today: "Hoy", tomorrow: "Mañana", nothing: "Nada en el calendario", nothingYou: "Nada para ti",
         taking: "lleva", you: "Tú llevas", missing: "¿Quién lleva?", allday: "Todo el día", until: d => `hasta el ${d}`,
         alert: n => n === 1 ? "Falta quién lleve en 1 actividad esta semana." : `Falta quién lleve en ${n} actividades esta semana.`,
+        pickup: "Recogida en la escuela", afterSchool: "Salida", pickingUp: "recoge", youPickUp: "Tú recoges",
+        missingPickup: "¿Quién recoge?", train: "Va en tren",
         dinner: "Cena", cooking: "cocina", youCook: "Tú cocinas", missingCook: "¿Quién cocina?",
         alertDinner: n => n === 1 ? "Falta quién cocine 1 cena esta semana." : `Falta quién cocine ${n} cenas esta semana.`,
         tabSchedule: "Horario", tabInbox: n => `Del correo (${n})`,
@@ -208,13 +214,16 @@ function fmtDay(iso, opts) { const s = parseDate(iso).toLocaleDateString(locale(
 function el(tag, cls, text) { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; }
 const kidLabel = k => k === "Family" ? tr("family") : k;
 
+// A ride someone still has to cover: timed events and Vega's pickup, not the boys' train trips.
+const needsRide = e => !e.adult && !e.driver && !e.train && (!!e.start || !!e.pickup);
 // What each person needs to see.
 function relevant(e) {
   if (me === "Dinner") return false;
   if (me === "everyone") return true;
   if (e.kids.includes("Family")) return true;
   if (KIDS.includes(me)) return e.kids.includes(me);
-  return e.driver === me || (!e.driver && !!e.start);   // parents and Sassy: their drives + open rides
+  if (e.adult) return true;   // grown-ups' evening plans: parents and Sassy see who's out
+  return e.driver === me || needsRide(e);   // parents and Sassy: their drives + open rides
 }
 const isParentView = () => me === "everyone" || PARENTS.includes(me);
 const dinnerOf = iso => (data.dinners || []).find(x => x.date === iso) || { date: iso, cook: null };
@@ -312,7 +321,7 @@ function render() {
   const todayIso = isoOf(today);
   const span = showTwoWeeks ? 14 : 7;
   const inWeek = data.events.filter(e => e.date >= todayIso && (parseDate(e.date) - today) / 864e5 < 7 && relevant(e));
-  const needs = inWeek.filter(e => !e.driver && e.start).length;
+  const needs = inWeek.filter(needsRide).length;
   let openDinners = 0;
   if (me === "Dinner") for (let i = 0; i < 7; i++) {
     const d = new Date(today); d.setDate(today.getDate() + i);
@@ -340,17 +349,22 @@ function render() {
     if (!evs.length && !showDinner) { sec.classList.add("quiet"); sec.append(el("p", "empty", me === "everyone" ? tr("nothing") : tr("nothingYou"))); }
     evs.forEach(e => {
       const row = el("article", "ev k-" + e.kids[0]);
-      const time = el("div", "time", e.start ? fmtTime(e.start) : tr("allday"));
+      const time = el("div", "time" + (!e.start ? " wrap" : ""), e.start ? fmtTime(e.start) : e.pickup ? tr("afterSchool") : tr("allday"));
       if (e.end && e.end !== e.start) time.append(el("small", null, "– " + fmtTime(e.end)));
       const what = el("div", "what");
-      what.append(el("span", "kid", e.kids.map(kidLabel).join(" + ")), el("span", "title", e.title));
+      what.append(el("span", "kid", e.kids.map(kidLabel).join(" + ")), el("span", "title", e.pickup ? tr("pickup") : e.title));
       if (e.endDate) what.append(el("span", "where", T[lang].until(fmtDay(e.endDate, { month: "short", day: "numeric" }))));
       if (e.where) what.append(el("span", "where", e.where));
       if (e.note) what.append(el("span", "note", e.note));
-      if (e.driver || e.start) {
+      if (e.adult) {
+        // no ride pill for grown-ups' own plans
+      } else if (e.train) {
+        what.append(el("span", "who", tr("train")));
+      } else if (e.driver || e.start || e.pickup) {
         const mine = e.driver && e.driver === me;
+        const P = e.pickup;
         const who = el("span", "who" + (mine ? " mine" : e.driver ? "" : " missing"),
-          mine ? tr("you") : e.driver ? `${e.driver} ${tr("taking")}` : tr("missing"));
+          mine ? tr(P ? "youPickUp" : "you") : e.driver ? `${e.driver} ${tr(P ? "pickingUp" : "taking")}` : tr(P ? "missingPickup" : "missing"));
         what.append(who);
       }
       row.append(time, what);

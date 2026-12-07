@@ -171,20 +171,76 @@ def from_ics(url, start, end, feed_kid=None):
     return out
 
 
+PICKUP_RE = re.compile(r"\bpick[\s-]?up\b", re.I)
+NO_SCHOOL_RE = re.compile(r"no school|school closed|winter break|spring break|midwinter|recess|holiday", re.I)
+ADULT_FROM_HOUR = 17           # parents' non-kid events from 5pm show on the board
+TRAIN_KIDS = {"Luco", "Naim"}   # they take the train to practice on their own
+PRACTICE_RE = re.compile(r"training|practice|conditioning", re.I)
+
+
+def is_pickup(title):
+    return bool(PICKUP_RE.search(title)) and (word_in("Vega", title) or word_in("school", title))
+
+
+def pickup_driver(title, description):
+    d = find_driver(title, description)
+    if d:
+        return d
+    for name in DRIVERS:
+        if word_in(name, title):
+            return ALIASES.get(name, name)
+    return None
+
+
+def add_pickups(raw, events, today):
+    """Vega is the only one still picked up: one line every school day."""
+    start = datetime.combine(today, time(0), TZ)
+    set_by = {}
+    for ev in raw:
+        if not is_pickup(ev["title"]):
+            continue
+        s, all_day = to_local(ev["start"])
+        set_by[s.date().isoformat()] = {"driver": pickup_driver(ev["title"], ev.get("description", "")),
+                                         "start": None if all_day else s.strftime("%H:%M"),
+                                         "note": clean_note(ev.get("description", ""))}
+    off = set()
+    for e in events:
+        if ("Family" in e["kids"] or "Vega" in e["kids"]) and NO_SCHOOL_RE.search(e["title"]):
+            d = date.fromisoformat(e["date"])
+            last = date.fromisoformat(e["endDate"] or e["date"])
+            while d <= last:
+                off.add(d.isoformat()); d += timedelta(days=1)
+    for i in range(DAYS_AHEAD):
+        d = (start + timedelta(days=i)).date()
+        iso = d.isoformat()
+        if d.weekday() >= 5 or iso in off:
+            continue
+        got = set_by.get(iso, {})
+        events.append({"date": iso, "endDate": None, "start": got.get("start"), "end": None,
+                       "kids": ["Vega"], "title": "School pickup", "where": "", "pickup": True,
+                       "driver": got.get("driver"), "note": got.get("note", "")})
+    events.sort(key=lambda x: (x["date"], x["start"] or ("14:59" if x.get("pickup") else "")))
+    return events
+
+
 def build_events(raw, today):
     start = datetime.combine(today, time(0), TZ)
     end = start + timedelta(days=DAYS_AHEAD)
     events, seen = [], {}
     for ev in raw:
-        if DINNER_RE.match(ev["title"]):
-            continue  # dinner assignments have their own line
+        if DINNER_RE.match(ev["title"]) or is_pickup(ev["title"]):
+            continue  # dinner and Vega's pickup have their own lines
         s, all_day = to_local(ev["start"])
         e, _ = to_local(ev.get("end") or ev["start"])
         if e <= start or s >= end:
             continue
         kids = find_kids(ev["title"], ev.get("attendees", []), ev.get("feed_kid"))
+        adult = False
         if not kids:
-            continue
+            # Grown-ups' evening plans matter for logistics (who's home); daytime work stays off.
+            if all_day or s.hour < ADULT_FROM_HOUR or ev.get("feed_kid"):
+                continue
+            kids, adult = (["Jenna"] if word_in("Jenna", ev["title"]) else ["Deroy"]), True
         end_date = None
         if all_day and (e.date() - s.date()).days > 1:
             end_date = (e.date() - timedelta(days=1)).isoformat()
@@ -200,6 +256,10 @@ def build_events(raw, today):
             "driver": find_driver(ev["title"], ev.get("description", "")),
             "note": clean_note(ev.get("description", "")),
         }
+        if adult:
+            item["adult"] = True
+        if (not item["driver"] and set(kids) <= TRAIN_KIDS and PRACTICE_RE.search(ev["title"])):
+            item["train"] = True
         # The same game can arrive from the family calendar and a team feed; keep one.
         key = (item["date"], item["start"], kids[0])
         if item["start"] and key in seen:
@@ -263,7 +323,7 @@ def main():
             suggestions = json.load(f)
     else:
         suggestions = json.loads(os.environ.get("SUGGESTIONS") or "[]")
-    events = build_events(raw, today)
+    events = add_pickups(raw, build_events(raw, today), today)
     data = {
         "updated": datetime.now(TZ).isoformat(timespec="minutes"),
         "from": today.isoformat(),
